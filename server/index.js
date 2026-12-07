@@ -86,7 +86,13 @@ app.get('/api/projects/:id/sessions', (req, res) => {
   const cfg = loadConfig()
   const proj = getProjectById(buildProjectList(cfg), req.params.id)
   if (!proj) return res.status(404).json({ error: 'Not found' })
-  res.json(applySessionAliases(listSessions(proj.path), cfg.sessionAliases || {}, 'id'))
+  const list = applySessionAliases(listSessions(proj.path), cfg.sessionAliases || {}, 'id')
+  // 设置了自定义别名的会话置顶，其余保持按最近活跃排序
+  list.sort((a, b) =>
+    (b.alias ? 1 : 0) - (a.alias ? 1 : 0) ||
+    new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0)
+  )
+  res.json(list)
 })
 
 app.get('/api/projects/:id/sessions/:sid', (req, res) => {

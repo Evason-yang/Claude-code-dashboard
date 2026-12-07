@@ -59,7 +59,9 @@ export function searchSessions(projectPath, query, limit = 200, aliases = {}) {
         } catch (e) { console.error('[warn]', e.message) }
       }
 
-      const title = aliases[sessionId] || userTitle || aiTitle || firstUserTitle || '（无内容）'
+      const baseTitle = userTitle || aiTitle || firstUserTitle || '（无内容）'
+      const alias = aliases[sessionId] || null
+      const title = alias || baseTitle
       // 标题本身也参与搜索（别名优先）
       const titleHit = title.toLowerCase().includes(q)
       if (matches.length > 0 || titleHit) {
@@ -67,6 +69,8 @@ export function searchSessions(projectPath, query, limit = 200, aliases = {}) {
         results.push({
           sessionId,
           title,
+          baseTitle,
+          alias,
           sessionTs,
           titleHit,
           matchCount: matches.length + titleMatch.length,
@@ -78,9 +82,11 @@ export function searchSessions(projectPath, query, limit = 200, aliases = {}) {
     }
   } catch (e) { console.error('[warn]', e.message) }
 
-  // 标题命中的会话优先，其次按匹配数降序
+  // 自定义别名的会话优先，其次标题命中，最后按匹配数降序
   return results.sort((a, b) =>
-    (b.titleHit ? 1 : 0) - (a.titleHit ? 1 : 0) || b.matchCount - a.matchCount
+    (b.alias ? 1 : 0) - (a.alias ? 1 : 0) ||
+    (b.titleHit ? 1 : 0) - (a.titleHit ? 1 : 0) ||
+    b.matchCount - a.matchCount
   )
 }
 

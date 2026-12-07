@@ -189,8 +189,23 @@ export default function GlobalSearchPage() {
                   onClick={() => setExpanded(prev => ({ ...prev, [key]: !prev[key] }))}
                   style={{ padding: '9px 14px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
                 >
-                  <span style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {highlight(r.title, query)}
+                  <span style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, overflow: 'hidden' }}>
+                    <span style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flexShrink: 1 }}>
+                      {highlight(r.title, query)}
+                    </span>
+                    {r.alias && (
+                      <span style={{ fontSize: 10, padding: '1px 5px', borderRadius: 3, background: 'var(--accent)22', color: 'var(--accent)', flexShrink: 0, fontWeight: 500 }}>
+                        自定义
+                      </span>
+                    )}
+                    {r.alias && r.baseTitle && (
+                      <span
+                        style={{ fontSize: 11, color: 'var(--text2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flexShrink: 4 }}
+                        title={`原标题：${r.baseTitle}`}
+                      >
+                        原标题：{r.baseTitle}
+                      </span>
+                    )}
                   </span>
                   <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 3, background: 'var(--accent)22', color: 'var(--accent)', flexShrink: 0 }}>
                     {r.matchCount} 处
