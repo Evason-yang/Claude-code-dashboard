@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, existsSync } from 'fs'
 import { join, basename } from 'path'
-import { getClaudeProjectDir } from './sessions.js'
+import { getClaudeProjectDir, extractTitleEntry } from './sessions.js'
 
 export function searchSessions(projectPath, query, limit = 200) {
   if (!query || query.trim().length < 1) return []
@@ -16,12 +16,20 @@ export function searchSessions(projectPath, query, limit = 200) {
       const sessionId = basename(f, '.jsonl')
       const lines = readFileSync(join(dir, f), 'utf8').trim().split('\n')
       const matches = []
-      let sessionTitle = '（无内容）'
+      let userTitle = null   // 用户在创建/重命名会话时指定的名称
+      let aiTitle = null     // Claude Code 自动生成的标题
+      let firstUserTitle = ''
       let sessionTs = null
 
       for (const line of lines) {
         try {
           const obj = JSON.parse(line)
+          const titleEntry = extractTitleEntry(obj)
+          if (titleEntry) {
+            if (titleEntry.kind === 'user') userTitle = titleEntry.title
+            else aiTitle = titleEntry.title
+            continue
+          }
           const msg = obj.message || {}
           const ts = obj.timestamp
           if (!sessionTs && ts) sessionTs = ts
@@ -34,9 +42,9 @@ export function searchSessions(projectPath, query, limit = 200) {
           }
           if (!text) continue
 
-          // 设置会话标题（第一条用户消息）
-          if (msg.role === 'user' && sessionTitle === '（无内容）' && text.trim()) {
-            sessionTitle = text.slice(0, 60)
+          // 兜底标题：第一条用户消息
+          if (msg.role === 'user' && !firstUserTitle && text.trim()) {
+            firstUserTitle = text.slice(0, 60)
           }
 
           // 全文匹配
@@ -54,7 +62,7 @@ export function searchSessions(projectPath, query, limit = 200) {
       if (matches.length > 0) {
         results.push({
           sessionId,
-          title: sessionTitle,
+          title: userTitle || aiTitle || firstUserTitle || '（无内容）',
           sessionTs,
           matchCount: matches.length,
           matches: matches.slice(0, 5)  // 每个会话最多返回 5 条匹配片段

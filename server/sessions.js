@@ -45,6 +45,24 @@ function parseLines(content) {
   })
 }
 
+// 会话标题的额外来源（Claude Code 写在 JSONL 里的元信息条目）：
+// - custom-title / agent-name：用户创建或重命名会话时指定的名称（两者通常同步更新）
+// - ai-title：Claude Code 自动生成的标题
+// 同名条目会多次追加，文件中最后一条为最新值
+export function extractTitleEntry(obj) {
+  if (!obj || typeof obj !== 'object') return null
+  if (obj.type === 'custom-title' && typeof obj.customTitle === 'string' && obj.customTitle.trim()) {
+    return { kind: 'user', title: obj.customTitle.trim() }
+  }
+  if (obj.type === 'agent-name' && typeof obj.agentName === 'string' && obj.agentName.trim()) {
+    return { kind: 'user', title: obj.agentName.trim() }
+  }
+  if (obj.type === 'ai-title' && typeof obj.aiTitle === 'string' && obj.aiTitle.trim()) {
+    return { kind: 'ai', title: obj.aiTitle.trim() }
+  }
+  return null
+}
+
 function extractText(content) {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
@@ -91,13 +109,21 @@ export function listSessions(projectPath) {
           return sessionCache.get(listCacheKey)
         }
         const lines = parseLines(readFileSync(filePath, 'utf8'))
-        let title = '（无内容）'
+        let userTitle = null   // 用户在创建/重命名会话时指定的名称
+        let aiTitle = null     // Claude Code 自动生成的标题
+        let firstUserTitle = ''
         let messageCount = 0
         let inputTokens = 0, outputTokens = 0, cacheRead = 0, cacheCreate = 0
         let models = new Set()
         let firstTs = null, lastTs = null
 
         for (const obj of lines) {
+          const titleEntry = extractTitleEntry(obj)
+          if (titleEntry) {
+            if (titleEntry.kind === 'user') userTitle = titleEntry.title
+            else aiTitle = titleEntry.title
+            continue
+          }
           const msg = obj.message
           if (!msg) continue
           const ts = obj.timestamp
@@ -105,9 +131,9 @@ export function listSessions(projectPath) {
             if (!firstTs || ts < firstTs) firstTs = ts
             if (!lastTs || ts > lastTs) lastTs = ts
           }
-          if (isRealUserMessage(msg) && title === '（无内容）') {
+          if (isRealUserMessage(msg) && !firstUserTitle) {
             const text = extractText(msg.content)
-            if (text) title = text.slice(0, 60)
+            if (text) firstUserTitle = text.slice(0, 60)
           }
           if (isRealUserMessage(msg) || isRealAssistantMessage(msg)) messageCount++
           if (msg.model) models.add(msg.model)
@@ -120,7 +146,7 @@ export function listSessions(projectPath) {
         }
 
         const entry = {
-          id, title, messageCount,
+          id, title: userTitle || aiTitle || firstUserTitle || '（无内容）', messageCount,
           createdAt: firstTs, updatedAt: lastTs,
           models: [...models],
           usage: { inputTokens, outputTokens, cacheRead, cacheCreate,
