@@ -10,8 +10,11 @@ const DATE_STEPS = [
   { label: '+7d', minutes: 10080 },
 ]
 
-function SessionItem({ session, projectId, highlighted = false, highlightQuery = '', note = '' }) {
+function SessionItem({ session, projectId, highlighted = false, highlightQuery = '', note = '', onAliasChange }) {
   const [open, setOpen] = useState(highlighted)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
   const rootRef = useRef(null)
   const realModels = (session.models || []).filter(m => m !== '<synthetic>')
   const dur = duration(session.createdAt, session.updatedAt)
@@ -23,6 +26,24 @@ function SessionItem({ session, projectId, highlighted = false, highlightQuery =
     const t = setTimeout(() => rootRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50)
     return () => clearTimeout(t)
   }, [highlighted])
+
+  async function saveAlias(value) {
+    setSaving(true)
+    try {
+      const res = await fetch(`/api/projects/${projectId}/sessions/${session.id}/alias`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alias: value })
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setEditing(false)
+        onAliasChange?.(session.id, data.alias)
+      }
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <div
@@ -40,9 +61,52 @@ function SessionItem({ session, projectId, highlighted = false, highlightQuery =
         onClick={() => setOpen(o => !o)}
         style={{ padding: '10px 14px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 }}
       >
-        <span style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>
-          {session.title}
-        </span>
+        {editing ? (
+          <div
+            style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}
+            onClick={e => e.stopPropagation()}
+          >
+            <input
+              autoFocus
+              value={draft}
+              maxLength={100}
+              onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => {
+                e.stopPropagation()
+                if (e.key === 'Enter') saveAlias(draft)
+                if (e.key === 'Escape') setEditing(false)
+              }}
+              placeholder="输入别名，留空恢复原标题"
+              style={{ flex: 1, minWidth: 0, padding: '3px 8px', fontSize: 13, background: 'var(--bg)', border: '1px solid var(--accent)', borderRadius: 4, color: 'var(--text)', outline: 'none' }}
+            />
+            <button
+              onClick={() => saveAlias(draft)}
+              disabled={saving}
+              style={{ padding: '2px 10px', fontSize: 11, borderRadius: 4, border: 'none', background: 'var(--accent)', color: '#fff', cursor: 'pointer', flexShrink: 0 }}
+            >{saving ? '保存中' : '保存'}</button>
+            <button
+              onClick={() => setEditing(false)}
+              style={{ padding: '2px 10px', fontSize: 11, borderRadius: 4, border: '1px solid var(--border)', background: 'var(--bg2)', color: 'var(--text2)', cursor: 'pointer', flexShrink: 0 }}
+            >取消</button>
+          </div>
+        ) : (
+          <>
+            <span
+              style={{ flex: 1, fontSize: 13, fontWeight: 500, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}
+              title={session.alias ? `别名：${session.alias}（原标题：${session.baseTitle || ''}）` : session.title}
+            >
+              {session.title}
+            </span>
+            <button
+              onClick={e => { e.stopPropagation(); setDraft(session.alias || ''); setEditing(true) }}
+              title={session.alias ? '修改别名（留空可恢复原标题）' : '设置别名'}
+              style={{
+                background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0, padding: '2px 4px',
+                fontSize: 12, lineHeight: 1, color: session.alias ? 'var(--accent)' : 'var(--text2)', opacity: session.alias ? 1 : 0.6
+              }}
+            >✎</button>
+          </>
+        )}
         <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
           {realModels.slice(0, 2).map(m => <ModelBadge key={m} model={m} />)}
         </div>
@@ -181,6 +245,9 @@ export default function SessionList({ project, refreshKey }) {
                       highlighted={s.id === targetSessionId}
                       highlightQuery={s.id === targetSessionId ? highlightQuery : ''}
                       note={s.id === targetSessionId && !targetInFiltered ? '搜索命中 · 不在当前时间范围' : ''}
+                      onAliasChange={(id, alias) => setSessions(prev => prev.map(x =>
+                        x.id === id ? { ...x, alias, title: alias || x.baseTitle || x.title } : x
+                      ))}
                     />
                   ))}
                   {list.length > limit && (

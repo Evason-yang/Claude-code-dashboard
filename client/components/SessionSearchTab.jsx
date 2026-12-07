@@ -169,8 +169,8 @@ export default function SessionSearchTab({ project }) {
             <div style={{ borderTop: '1px solid var(--border)', padding: '8px 14px', display: 'flex', flexDirection: 'column', gap: 6 }}>
               {r.matches.map((m, i) => (
                 <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                  <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 3, background: m.role === 'user' ? 'var(--accent-bg)' : 'var(--bg3)', color: m.role === 'user' ? 'var(--accent)' : 'var(--text2)', flexShrink: 0, marginTop: 1 }}>
-                    {m.role === 'user' ? '用户' : 'Claude'}
+                  <span style={{ fontSize: 10, padding: '2px 6px', borderRadius: 3, background: m.role === 'assistant' ? 'var(--bg3)' : 'var(--accent)22', color: m.role === 'assistant' ? 'var(--text2)' : 'var(--accent)', flexShrink: 0, marginTop: 1 }}>
+                    {m.role === 'user' ? '用户' : m.role === 'title' ? '标题' : 'Claude'}
                   </span>
                   <div
                     onClick={() => navigate(`/projects/${project.id}/sessions?session=${encodeURIComponent(r.sessionId)}&q=${encodeURIComponent(query)}`)}

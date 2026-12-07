@@ -73,12 +73,20 @@ app.get('/api/projects/:id', (req, res) => {
   res.json(proj)
 })
 
+// 应用用户自定义别名（保存在 ~/.mtclaudecode/config.json 的 sessionAliases，按会话 ID 索引）
+function applySessionAliases(list, aliases, key = 'sessionId') {
+  return list.map(item => {
+    const alias = aliases[item[key]] || null
+    return { ...item, baseTitle: item.title, title: alias || item.title, alias }
+  })
+}
+
 // --- Sessions ---
 app.get('/api/projects/:id/sessions', (req, res) => {
   const cfg = loadConfig()
   const proj = getProjectById(buildProjectList(cfg), req.params.id)
   if (!proj) return res.status(404).json({ error: 'Not found' })
-  res.json(listSessions(proj.path))
+  res.json(applySessionAliases(listSessions(proj.path), cfg.sessionAliases || {}, 'id'))
 })
 
 app.get('/api/projects/:id/sessions/:sid', (req, res) => {
@@ -86,6 +94,20 @@ app.get('/api/projects/:id/sessions/:sid', (req, res) => {
   const proj = getProjectById(buildProjectList(cfg), req.params.id)
   if (!proj) return res.status(404).json({ error: 'Not found' })
   res.json(getSession(proj.path, req.params.sid))
+})
+
+// 设置/清除会话别名（alias 为空字符串表示清除）
+app.put('/api/projects/:id/sessions/:sid/alias', (req, res) => {
+  const cfg = loadConfig()
+  const proj = getProjectById(buildProjectList(cfg), req.params.id)
+  if (!proj) return res.status(404).json({ error: 'Not found' })
+  const raw = typeof req.body?.alias === 'string' ? req.body.alias : ''
+  const alias = raw.trim().slice(0, 100)
+  if (!cfg.sessionAliases) cfg.sessionAliases = {}
+  if (alias) cfg.sessionAliases[req.params.sid] = alias
+  else delete cfg.sessionAliases[req.params.sid]
+  saveConfig(cfg)
+  res.json({ ok: true, alias: alias || null })
 })
 
 // --- Git ---
@@ -266,7 +288,7 @@ app.get('/api/projects/:id/search', (req, res) => {
   const cfg = loadConfig()
   const proj = getProjectById(buildProjectList(cfg), req.params.id)
   if (!proj) return res.status(404).json({ error: 'Not found' })
-  res.json(searchSessions(proj.path, q))
+  res.json(searchSessions(proj.path, q, 200, cfg.sessionAliases || {}))
 })
 
 // 全局跨项目搜索
@@ -275,7 +297,7 @@ app.get('/api/search', (req, res) => {
   if (!q) return res.json([])
   const cfg = loadConfig()
   const projects = buildProjectList(cfg)
-  res.json(searchAllSessions(projects, q))
+  res.json(searchAllSessions(projects, q, 50, cfg.sessionAliases || {}))
 })
 
 // --- Memories ---

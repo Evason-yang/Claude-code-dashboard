@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, existsSync } from 'fs'
 import { join, basename } from 'path'
 import { getClaudeProjectDir, extractTitleEntry } from './sessions.js'
 
-export function searchSessions(projectPath, query, limit = 200) {
+export function searchSessions(projectPath, query, limit = 200, aliases = {}) {
   if (!query || query.trim().length < 1) return []
   const dir = getClaudeProjectDir(projectPath)
   if (!existsSync(dir)) return []
@@ -59,13 +59,18 @@ export function searchSessions(projectPath, query, limit = 200) {
         } catch (e) { console.error('[warn]', e.message) }
       }
 
-      if (matches.length > 0) {
+      const title = aliases[sessionId] || userTitle || aiTitle || firstUserTitle || '（无内容）'
+      // 标题本身也参与搜索（别名优先）
+      const titleHit = title.toLowerCase().includes(q)
+      if (matches.length > 0 || titleHit) {
+        const titleMatch = titleHit ? [{ role: 'title', snippet: title, timestamp: sessionTs }] : []
         results.push({
           sessionId,
-          title: userTitle || aiTitle || firstUserTitle || '（无内容）',
+          title,
           sessionTs,
-          matchCount: matches.length,
-          matches: matches.slice(0, 5)  // 每个会话最多返回 5 条匹配片段
+          titleHit,
+          matchCount: matches.length + titleMatch.length,
+          matches: [...titleMatch, ...matches].slice(0, 5)  // 每个会话最多返回 5 条匹配片段
         })
       }
 
@@ -73,16 +78,18 @@ export function searchSessions(projectPath, query, limit = 200) {
     }
   } catch (e) { console.error('[warn]', e.message) }
 
-  // 按匹配数降序排列
-  return results.sort((a, b) => b.matchCount - a.matchCount)
+  // 标题命中的会话优先，其次按匹配数降序
+  return results.sort((a, b) =>
+    (b.titleHit ? 1 : 0) - (a.titleHit ? 1 : 0) || b.matchCount - a.matchCount
+  )
 }
 
 // 全局搜索：跨所有项目，结果按项目分组
-export function searchAllSessions(projects, query, limitPerProject = 50) {
+export function searchAllSessions(projects, query, limitPerProject = 50, aliases = {}) {
   if (!query || query.trim().length < 1) return []
   const grouped = []
   for (const proj of projects) {
-    const results = searchSessions(proj.path, query, limitPerProject)
+    const results = searchSessions(proj.path, query, limitPerProject, aliases)
     if (results.length > 0) {
       grouped.push({ id: proj.id, name: proj.name, path: proj.path, results })
     }
